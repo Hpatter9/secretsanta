@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secret Santa Picker</title>
+<meta name="claude:search" content="A Secret Santa name picker for a small group. The organizer types everyone's names and draws once; each person gets a private code that reveals only who they are buying for. Styled like a red and green gift tag. Also known as a gift exchange draw or Kris Kringle picker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: warm, playful, a family occasion; few words, clear steps.
+   IDEA: a gift tag tied to a present — the code opens the tag.
+   PICTURE: a big gift tag card whose name side stays folded until revealed.
+   COLOUR and TYPE: evergreen field, white tag, holly red accent; Young Serif + Figtree.
+   LAYOUT: one centred column: title, the tag (the working tool), short notes. */
+:root{color-scheme:light dark;--bg:light-dark(#0f3d2e,#0a2219);--tag:light-dark(#ffffff,#16241f);--ink:light-dark(#14221d,#eef4f1);--soft:light-dark(#5d6d66,#a7b8b0);--red:#c8102e;--line:light-dark(#dfe6e2,#2c3d36);--on:#f3f7f5}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--on);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+.wrap{max-width:620px;margin:0 auto;padding:clamp(24px,5vw,56px) 16px 48px}
+h1{font:400 clamp(32px,7vw,48px)/1.05 "Young Serif",Georgia,serif;margin:0 0 8px;text-wrap:balance}
+.lede{margin:0 0 28px;color:#c9dbd2;max-width:52ch}
+.tag{position:relative;background:var(--tag);color:var(--ink);border-radius:18px 18px 18px 18px;padding:40px clamp(18px,5vw,36px) 30px;box-shadow:0 18px 40px rgba(0,0,0,.35)}
+.tag::before{content:"";position:absolute;top:14px;left:50%;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:var(--bg);box-shadow:inset 0 0 0 3px var(--red)}
+.string{display:block;margin:0 auto -6px;width:60px;height:44px}
+h2{font:400 26px/1.15 "Young Serif",Georgia,serif;margin:6px 0 6px}
+p.sub{margin:0 0 20px;color:var(--soft)}
+label{display:block;font-weight:600;margin:14px 0 6px}
+input{width:100%;font:16px Figtree,sans-serif;padding:12px 14px;border:2px solid var(--line);border-radius:10px;background:transparent;color:var(--ink);min-height:48px}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #f2b705;outline-offset:2px}
+.row{display:flex;gap:8px;margin-bottom:8px;align-items:center}
+.row span{width:26px;text-align:right;color:var(--soft);font-weight:600;flex:none}
+.row input{flex:1}
+.x{flex:none;width:44px;height:48px;border-radius:10px;border:2px solid var(--line);background:transparent;color:var(--soft);font-size:20px;cursor:pointer}
+button.main,button.alt{font:700 16px Figtree,sans-serif;min-height:48px;padding:0 20px;border-radius:999px;cursor:pointer;border:0}
+button.main{background:var(--red);color:#fff}
+button.main:hover{filter:brightness(1.08)}
+button.alt{background:transparent;color:var(--ink);border:2px solid var(--line)}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.err{color:var(--red);font-weight:600;min-height:1.5em;margin:10px 0 0}
+.tabs{display:flex;gap:6px;margin:0 0 20px;flex-wrap:wrap}
+.tabs button{font:600 15px Figtree,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:2px solid rgba(255,255,255,.3);background:transparent;color:var(--on);cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--on);color:#0f3d2e;border-color:var(--on)}
+.person{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:14px 0;border-top:1px solid var(--line)}
+.person b{font-size:18px}
+.person code{display:block;font:600 14px ui-monospace,Menlo,monospace;color:var(--soft);overflow-wrap:anywhere}
+.person button{min-height:44px;font-size:15px}
+.reveal{text-align:center}
+.reveal .name{font:400 clamp(36px,10vw,56px)/1.05 "Young Serif",Georgia,serif;color:var(--red);margin:10px 0 6px;overflow-wrap:anywhere}
+.cover{margin:16px auto 0;width:100%;min-height:140px;border-radius:14px;border:0;cursor:pointer;color:#fff;font:700 18px Figtree,sans-serif;
+  background:repeating-linear-gradient(45deg,#c8102e 0 18px,#a50d26 18px 36px)}
+.pop{animation:pop .5s ease-out}
+@keyframes pop{from{transform:scale(.85);opacity:0}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.pop{animation:none}}
+.notes{margin-top:28px;color:#c9dbd2;font-size:15px}
+.notes h3{font:400 20px "Young Serif",Georgia,serif;color:var(--on);margin:0 0 6px}
+.notes ol{padding-left:20px;margin:0}
+.hidden{display:none!important}
+small.ok{color:#1f8a5b;font-weight:600}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>Secret Santa</h1>
+  <p class="lede">One draw, one secret code each. Nobody sees anyone else's match, and the organizer never sees the pairs either.</p>
+
+  <div class="tabs" role="group" aria-label="Mode">
+    <button id="tOpen" aria-pressed="true">I have a code</button>
+    <button id="tOrg" aria-pressed="false">I'm organizing</button>
+  </div>
+
+  <svg class="string" viewBox="0 0 60 44" aria-hidden="true"><path d="M30 44 C 10 30, 50 16, 30 0" fill="none" stroke="#c8102e" stroke-width="3"/></svg>
+  <section class="tag" id="card"></section>
+
+  <section class="notes" id="notes">
+    <h3>How it works</h3>
+    <ol>
+      <li>The organizer opens “I'm organizing”, types all the names and presses Draw. That happens once.</li>
+      <li>The page gives each person their own code. The organizer copies each message and sends it to that person in a <b>private</b> message, not the group chat.</li>
+      <li>Each person opens this page, enters their code, and sees only who they're buying for. Nobody gets themselves.</li>
+    </ol>
+  </section>
+</main>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const card = $('#card');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY = 'santa-draw-v1';
+const store = {
+  get(){ try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } },
+  set(v){ try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} },
+  clear(){ try { localStorage.removeItem(KEY); } catch {} }
+};
+
+/* ---- codes: recipient name, scrambled with a random salt, plus a checksum, in base32 ---- */
+const B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const rand = n => crypto.getRandomValues(new Uint8Array(n));
+function stream(salt, n){
+  let x = (salt[0] << 16 | salt[1] << 8 | salt[2]) ^ 0x5A17A5;
+  const out = [];
+  for (let i = 0; i < n; i++){ x ^= x << 13; x ^= x >>> 17; x ^= x << 5; x >>>= 0; out.push(x & 255); }
+  return out;
+}
+function toB32(bytes){
+  let bits = 0, val = 0, s = '';
+  for (const b of bytes){ val = (val << 8) | b; bits += 8; while (bits >= 5){ s += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } }
+  if (bits) s += B32[(val << (5 - bits)) & 31];
+  return s;
+}
+function fromB32(s){
+  let bits = 0, val = 0; const out = [];
+  for (const ch of s){ const i = B32.indexOf(ch); if (i < 0) return null; val = (val << 5) | i; bits += 5; if (bits >= 8){ out.push((val >>> (bits - 8)) & 255); bits -= 8; } }
+  return out;
+}
+const sum = a => a.reduce((t, b) => (t * 31 + b) & 255, 7);
+function encode(name){
+  const body = [...new TextEncoder().encode(name)];
+  while (body.length < 16) body.push(0); /* every short name makes a code of the same length */
+  const salt = rand(3), ks = stream(salt, body.length + 1);
+  const bytes = [...salt, ...body.map((b, i) => b ^ ks[i]), sum(body) ^ ks[body.length]];
+  return toB32(bytes).match(/.{1,4}/g).join('-');
+}
+function decode(code){
+  const clean = code.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+  if (clean.length < 8) return null;
+  const bytes = fromB32(clean); if (!bytes || bytes.length < 5) return null;
+  const salt = bytes.slice(0, 3), rest = bytes.slice(3), ks = stream(salt, rest.length);
+  const body = rest.slice(0, -1).map((b, i) => b ^ ks[i]);
+  if ((rest[rest.length - 1] ^ ks[rest.length - 1]) !== sum(body)) return null;
+  while (body.length && body[body.length - 1] === 0) body.pop();
+  if (!body.length) return null;
+  try { return new TextDecoder('utf-8', {fatal: true}).decode(new Uint8Array(body)); } catch { return null; }
+}
+
+/* ---- draw: random order, each person gives to the next, so nobody gets themselves ---- */
+function draw(names){
+  const a = [...names];
+  for (let i = a.length - 1; i > 0; i--){ const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  const codes = new Map(a.map((giver, i) => [giver, encode(a[(i + 1) % a.length])]));
+  return names.map(giver => ({ giver, code: codes.get(giver) })); /* listed in typed order, so the order reveals nothing */
+}
+
+/* ---- views ---- */
+function setTab(org){
+  $('#tOrg').setAttribute('aria-pressed', org); $('#tOpen').setAttribute('aria-pressed', !org);
+  org ? showOrganizer() : showOpen();
+}
+
+function showOpen(prefill = ''){
+  card.innerHTML = `
+    <h2>Open your tag</h2>
+    <p class="sub">Enter the code you were sent privately.</p>
+    <form id="f"><label for="code">Your code</label>
+      <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. 7K2D-QX9M-4TRB" value="${esc(prefill)}">
+      <p class="err" id="err" role="alert"></p>
+      <div class="btns"><button class="main" type="submit">Open my tag</button></div></form>`;
+  $('#f').addEventListener('submit', e => {
+    e.preventDefault();
+    const name = decode($('#code').value.trim());
+    if (!name) { $('#err').textContent = "That code doesn't look right. Check it against your message and try again."; return; }
+    showReveal(name);
+  });
+}
+
+function showReveal(name){
+  card.innerHTML = `<div class="reveal">
+    <h2>Your Secret Santa match</h2>
+    <p class="sub">Make sure nobody's looking over your shoulder.</p>
+    <button class="cover" id="cv">Tap to unwrap</button>
+    <div id="res" class="hidden"><p class="sub" style="margin:18px 0 0">You're buying a gift for</p>
+      <p class="name">${esc(name)}</p>
+      <p class="sub">Keep it secret! Your code always shows this same name, so you can check again later.</p>
+      <div class="btns" style="justify-content:center"><button class="alt" id="hide">Hide it</button></div></div></div>`;
+  $('#cv').addEventListener('click', () => { $('#cv').classList.add('hidden'); $('#res').classList.remove('hidden'); $('#res').classList.add('pop'); });
+  $('#hide').addEventListener('click', () => { history.replaceState(null, '', location.pathname + location.search); showOpen(); });
+}
+
+let names = ['', '', '', '', ''];
+function showOrganizer(){
+  const saved = store.get();
+  if (saved) return showCodes(saved);
+  card.innerHTML = `
+    <h2>Set up the draw</h2>
+    <p class="sub">Type everyone's name, including your own. You'll never see who got whom.</p>
+    <form id="f"><div id="rows"></div>
+      <div class="btns" style="margin-top:6px"><button class="alt" type="button" id="add">Add a person</button></div>
+      <label for="link">Link to this page <span style="font-weight:400;color:var(--soft)">(optional, added to each message)</span></label>
+      <input id="link" type="url" placeholder="Paste the page's share link" value="">
+      <p class="err" id="err" role="alert"></p>
+      <div class="btns"><button class="main" type="submit">Draw names</button></div></form>`;
+  const rows = $('#rows');
+  const paint = () => {
+    rows.innerHTML = names.map((n, i) => `<div class="row"><span>${i + 1}</span>
+      <input data-i="${i}" aria-label="Person ${i + 1}" value="${esc(n)}" placeholder="Name">
+      ${names.length > 3 ? `<button type="button" class="x" data-x="${i}" aria-label="Remove person ${i + 1}">×</button>` : ''}</div>`).join('');
+  };
+  paint();
+  rows.addEventListener('input', e => { if (e.target.dataset.i) names[+e.target.dataset.i] = e.target.value; });
+  rows.addEventListener('click', e => { const x = e.target.dataset.x; if (x !== undefined){ names.splice(+x, 1); paint(); } });
+  $('#add').addEventListener('click', () => { names.push(''); paint(); rows.querySelector(`[data-i="${names.length - 1}"]`).focus(); });
+  $('#f').addEventListener('submit', e => {
+    e.preventDefault();
+    const list = names.map(n => n.trim()).filter(Boolean);
+    const lower = list.map(n => n.toLowerCase());
+    if (list.length < 3) return $('#err').textContent = 'You need at least 3 people.';
+    if (new Set(lower).size !== list.length) return $('#err').textContent = 'Two people have the same name. Add an initial so they differ.';
+    if (list.some(n => n.length > 40)) return $('#err').textContent = 'Keep each name under 40 characters.';
+    const result = { link: $('#link').value.trim(), people: draw(list), at: new Date().toLocaleString() };
+    store.set(result);
+    showCodes(result);
+  });
+}
+
+function message(p, link){
+  return `🎅 Secret Santa! Hi ${p.giver}, here's your private code: ${p.code}\n` +
+    (link ? `Open ${link} ` : 'Open the Secret Santa page ') +
+    `and choose "I have a code" to see who you're buying for. Don't share it!`;
+}
+
+function showCodes(r){
+  card.innerHTML = `
+    <h2>Names drawn</h2>
+    <p class="sub">Drawn ${esc(r.at)}. Send each person <b>their own</b> message privately. The codes hide the names, so you can copy them without peeking.</p>
+    <div id="list">${r.people.map((p, i) => `<div class="person"><div><b>${esc(p.giver)}</b><code>${esc(p.code)}</code></div>
+      <button class="main" data-c="${i}">Copy ${esc(p.giver)}'s message</button></div>`).join('')}</div>
+    <p class="err" id="err" role="status"></p>
+    <div class="btns"><button class="alt" id="redo">Start over</button></div>`;
+  $('#list').addEventListener('click', async e => {
+    const i = e.target.dataset.c; if (i === undefined) return;
+    const p = r.people[+i];
+    try { await navigator.clipboard.writeText(message(p, r.link)); e.target.textContent = 'Copied ✓'; }
+    catch { $('#err').textContent = `Couldn't copy automatically. Send ${p.giver} this code: ${p.code}`; }
+  });
+  $('#redo').addEventListener('click', () => {
+    card.querySelector('.btns').innerHTML = `<p class="err" style="width:100%">A new draw makes new codes. Any codes already sent will no longer match the new draw. Only do this if you haven't sent any yet.</p>
+      <button class="main" id="yes">Yes, draw again</button><button class="alt" id="no">Keep this draw</button>`;
+    $('#yes').addEventListener('click', () => { store.clear(); showOrganizer(); });
+    $('#no').addEventListener('click', () => showCodes(r));
+  });
+}
+
+$('#tOpen').addEventListener('click', () => setTab(false));
+$('#tOrg').addEventListener('click', () => setTab(true));
+const h = location.hash.slice(1);
+h ? showOpen(h) : showOpen();
+}
+</script>
+</body>
+</html>
