@@ -204,7 +204,39 @@ const store = {
   clear(){ try { localStorage.removeItem(KEY); } catch {} }
 };
 
-/* ---- codes: recipient name, scrambled with a random salt, plus a checksum, in base32 ---- */
+/* ---- short codes: the recipient's name, one letter per character, scrambled with a random
+   two-character salt and ended with a check character. Every code in a draw is padded to the
+   same length, so a code's length doesn't hint at whose name is inside. ---- */
+const ABC = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ_-\'.'; /* index 0 = padding, '_' stands for a space */
+const plain = n => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, '_');
+const okName = n => /^[A-Z_\-'.]+$/.test(plain(n));
+const titled = s => s.toLowerCase().replace(/(^|[\s\-'.])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+function keys(seed, n){
+  let x = (seed * 2654435761 ^ 0x5A17A5) >>> 0 || 1; const out = [];
+  for (let i = 0; i < n; i++){ x ^= x << 13; x ^= x >>> 17; x ^= x << 5; x >>>= 0; out.push(x & 31); }
+  return out;
+}
+const check = v => v.reduce((t, c, i) => (t * 7 + c * (i + 3)) % 32, 11);
+function encodeShort(name, len){
+  const v = [...plain(name)].map(c => ABC.indexOf(c));
+  while (v.length < len) v.push(0);
+  const salt = [...rand(2)].map(b => b & 31), ks = keys(salt[0] * 32 + salt[1], v.length + 1);
+  const out = [...salt, ...v.map((c, i) => (c + ks[i]) % 32), (check(v) + ks[v.length]) % 32].map(c => B32[c]).join('');
+  return out.match(/.{1,4}/g).join('-');
+}
+function decodeShort(clean){
+  if (clean.length < 4) return null;
+  const n = [...clean].map(ch => B32.indexOf(ch));
+  if (n.includes(-1)) return null;
+  const ks = keys(n[0] * 32 + n[1], n.length - 2);
+  const v = n.slice(2, -1).map((c, i) => (c - ks[i] + 32) % 32);
+  if ((n[n.length - 1] - ks[v.length] + 32) % 32 !== check(v)) return null;
+  while (v.length && v[v.length - 1] === 0) v.pop();
+  if (!v.length || v.some(c => c === 0 || c >= ABC.length)) return null;
+  return titled(v.map(c => ABC[c]).join('').replace(/_/g, ' '));
+}
+
+/* ---- older long codes (from the first version), still accepted so nothing already sent breaks ---- */
 const B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const rand = n => crypto.getRandomValues(new Uint8Array(n));
 function stream(salt, n){
@@ -213,28 +245,17 @@ function stream(salt, n){
   for (let i = 0; i < n; i++){ x ^= x << 13; x ^= x >>> 17; x ^= x << 5; x >>>= 0; out.push(x & 255); }
   return out;
 }
-function toB32(bytes){
-  let bits = 0, val = 0, s = '';
-  for (const b of bytes){ val = (val << 8) | b; bits += 8; while (bits >= 5){ s += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } }
-  if (bits) s += B32[(val << (5 - bits)) & 31];
-  return s;
-}
 function fromB32(s){
   let bits = 0, val = 0; const out = [];
   for (const ch of s){ const i = B32.indexOf(ch); if (i < 0) return null; val = (val << 5) | i; bits += 5; if (bits >= 8){ out.push((val >>> (bits - 8)) & 255); bits -= 8; } }
   return out;
 }
 const sum = a => a.reduce((t, b) => (t * 31 + b) & 255, 7);
-function encode(name){
-  const body = [...new TextEncoder().encode(name)];
-  while (body.length < 16) body.push(0); /* every short name makes a code of the same length */
-  const salt = rand(3), ks = stream(salt, body.length + 1);
-  const bytes = [...salt, ...body.map((b, i) => b ^ ks[i]), sum(body) ^ ks[body.length]];
-  return toB32(bytes).match(/.{1,4}/g).join('-');
-}
 function decode(code){
   const clean = code.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
-  if (clean.length < 8) return null;
+  return (clean.length >= 30 && decodeLong(clean)) || decodeShort(clean);
+}
+function decodeLong(clean){
   const bytes = fromB32(clean); if (!bytes || bytes.length < 5) return null;
   const salt = bytes.slice(0, 3), rest = bytes.slice(3), ks = stream(salt, rest.length);
   const body = rest.slice(0, -1).map((b, i) => b ^ ks[i]);
@@ -248,7 +269,8 @@ function decode(code){
 function draw(names){
   const a = [...names];
   for (let i = a.length - 1; i > 0; i--){ const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
-  const codes = new Map(a.map((giver, i) => [giver, encode(a[(i + 1) % a.length])]));
+  const len = Math.max(...names.map(n => plain(n).length));
+  const codes = new Map(a.map((giver, i) => [giver, encodeShort(a[(i + 1) % a.length], len)]));
   return names.map(giver => ({ giver, code: codes.get(giver) })); /* listed in typed order, so the order reveals nothing */
 }
 
@@ -321,10 +343,12 @@ function showOrganizer(){
   $('#f').addEventListener('submit', e => {
     e.preventDefault();
     const list = names.map(n => n.trim()).filter(Boolean);
-    const lower = list.map(n => n.toLowerCase());
+    const lower = list.map(plain);
     if (list.length < 3) return $('#err').textContent = 'You need at least 3 people.';
     if (new Set(lower).size !== list.length) return $('#err').textContent = 'Two people have the same name. Add an initial so they differ.';
-    if (list.some(n => n.length > 40)) return $('#err').textContent = 'Keep each name under 40 characters.';
+    const bad = list.find(n => !okName(n));
+    if (bad) return $('#err').textContent = `Use only letters, spaces, hyphens and apostrophes in names ("${bad}" has something else).`;
+    if (list.some(n => plain(n).length > 20)) return $('#err').textContent = 'Keep each name to 20 letters or fewer. A first name or nickname is perfect.';
     const result = { people: draw(list), at: new Date().toLocaleString() };
     store.set(result);
     const btn = e.submitter || $('#f button[type=submit]');
