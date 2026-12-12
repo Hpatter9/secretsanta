@@ -1,9 +1,12 @@
 # Secret Santa picker
 
-A single-page Secret Santa draw (`index.html`, no server needed).
+Two pages, built from one source file:
 
-1. The organizer opens the page, picks **I'm organizing**, types everyone's names and presses **Draw names**. The draw happens once and is remembered in that browser.
-2. Each person gets a private code. The organizer copies each person's message and sends it to them in a private message.
-3. Each person opens the page, picks **I have a code**, and sees only who they're buying for. Nobody draws themselves, and a code always shows the same name.
+- **`organizer.html`**: for the organizer only. Type everyone's names, press **Draw names** once, then copy each person's message (a private link plus a short code) and send it to them privately. The draw is saved in that browser.
+- **`index.html`**: the family page. It can only reveal a match: open your private link (or type your code), tap the gift, and see who you're buying for. It has no way to draw or redraw names.
 
-The codes hide the recipient's name, so the organizer can send them without seeing the pairs.
+Nobody draws themselves, and the codes hide the names, so the organizer can send them without seeing who got whom.
+
+## Editing
+
+Edit `santa.src.html`, then run `python3 build.py` to rebuild both pages. In the source, `<!--org-->…<!--/org-->` and `/*org*/…/*/org*/` blocks appear only in the organizer page; `fam` blocks appear only in the family page.

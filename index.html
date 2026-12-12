@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+
 <title>Secret Santa Picker</title>
-<meta name="claude:search" content="A Secret Santa name picker for a small group. The organizer types everyone's names and draws once; each person gets a private link and code that reveals only who they are buying for, with a shaking gift box, confetti and a fanfare. Styled like a red and green gift tag with falling snow. Also known as a gift exchange draw or Kris Kringle picker.">
+<meta name="claude:search" content="A Secret Santa reveal page. Each person opens their private link or enters their short code, taps a shaking gift box, and sees only who they are buying for, with confetti and a fanfare. Red and green gift-tag style with falling snow. Also known as a gift exchange or Kris Kringle reveal.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -95,22 +96,19 @@ small.ok{color:#1f8a5b;font-weight:600}
 <main class="wrap">
   <button class="snd" id="snd" aria-pressed="true">Sound on</button>
   <h1>Secret Santa</h1>
-  <p class="lede">One draw, one secret code each. Nobody sees anyone else's match, and the organizer never sees the pairs either.</p>
 
-  <div class="tabs" role="group" aria-label="Mode">
-    <button id="tOpen" aria-pressed="true">I have a code</button>
-    <button id="tOrg" aria-pressed="false">I'm organizing</button>
-  </div>
+  <p class="lede">Your secret code shows only who you're buying for. Nobody else can see your match.</p>
 
   <svg class="string" viewBox="0 0 60 44" aria-hidden="true"><path d="M30 44 C 10 30, 50 16, 30 0" fill="none" stroke="#c8102e" stroke-width="3"/></svg>
   <section class="tag" id="card"></section>
 
   <section class="notes" id="notes">
     <h3>How it works</h3>
+
     <ol>
-      <li>The organizer opens “I'm organizing”, types all the names and presses Draw. That happens once.</li>
-      <li>The page gives each person their own code. The organizer copies each message and sends it to that person in a <b>private</b> message, not the group chat.</li>
-      <li>Each person opens this page, enters their code, and sees only who they're buying for. Nobody gets themselves.</li>
+      <li>Tap the private link you were sent. Your code fills itself in. If it doesn't, type the code from your message.</li>
+      <li>Tap the gift box to unwrap who you're buying for. Nobody draws themselves.</li>
+      <li>Keep it secret! Your code always shows the same name, so you can check again any time.</li>
     </ol>
   </section>
 </main>
@@ -120,8 +118,7 @@ small.ok{color:#1f8a5b;font-weight:600}
 const $ = s => document.querySelector(s);
 const card = $('#card');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const KEY = 'santa-draw-v1';
-const PAGE = 'https://claude.ai/artifact/MVP5TDRSLRbkxrwrnaRebd';
+
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const swing = () => { card.classList.remove('in'); void card.offsetWidth; card.classList.add('in'); };
 
@@ -198,11 +195,7 @@ const sb = $('#snd');
 const paintSnd = on => { sb.textContent = on ? 'Sound on' : 'Sound off'; sb.setAttribute('aria-pressed', on); };
 try { paintSnd(localStorage.getItem('santa-sound') !== 'off'); } catch {}
 sb.addEventListener('click', () => paintSnd(snd.toggle()));
-const store = {
-  get(){ try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } },
-  set(v){ try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} },
-  clear(){ try { localStorage.removeItem(KEY); } catch {} }
-};
+
 
 /* ---- short codes: the recipient's name, one letter per character, scrambled with a random
    two-character salt and ended with a check character. Every code in a draw is padded to the
@@ -217,13 +210,7 @@ function keys(seed, n){
   return out;
 }
 const check = v => v.reduce((t, c, i) => (t * 7 + c * (i + 3)) % 32, 11);
-function encodeShort(name, len){
-  const v = [...plain(name)].map(c => ABC.indexOf(c));
-  while (v.length < len) v.push(0);
-  const salt = [...rand(2)].map(b => b & 31), ks = keys(salt[0] * 32 + salt[1], v.length + 1);
-  const out = [...salt, ...v.map((c, i) => (c + ks[i]) % 32), (check(v) + ks[v.length]) % 32].map(c => B32[c]).join('');
-  return out.match(/.{1,4}/g).join('-');
-}
+
 function decodeShort(clean){
   if (clean.length < 4) return null;
   const n = [...clean].map(ch => B32.indexOf(ch));
@@ -265,20 +252,6 @@ function decodeLong(clean){
   try { return new TextDecoder('utf-8', {fatal: true}).decode(new Uint8Array(body)); } catch { return null; }
 }
 
-/* ---- draw: random order, each person gives to the next, so nobody gets themselves ---- */
-function draw(names){
-  const a = [...names];
-  for (let i = a.length - 1; i > 0; i--){ const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
-  const len = Math.max(...names.map(n => plain(n).length));
-  const codes = new Map(a.map((giver, i) => [giver, encodeShort(a[(i + 1) % a.length], len)]));
-  return names.map(giver => ({ giver, code: codes.get(giver) })); /* listed in typed order, so the order reveals nothing */
-}
-
-/* ---- views ---- */
-function setTab(org){
-  $('#tOrg').setAttribute('aria-pressed', org); $('#tOpen').setAttribute('aria-pressed', !org);
-  swing(); org ? showOrganizer() : showOpen();
-}
 
 function showOpen(prefill = ''){
   card.innerHTML = `
@@ -319,78 +292,11 @@ function showReveal(name){
   $('#hide').addEventListener('click', () => { history.replaceState(null, '', location.pathname + location.search); showOpen(); });
 }
 
-let names = ['', '', '', '', ''];
-function showOrganizer(){
-  const saved = store.get();
-  if (saved) return showCodes(saved);
-  card.innerHTML = `
-    <h2>Set up the draw</h2>
-    <p class="sub">Type everyone's name, including your own. You'll never see who got whom.</p>
-    <form id="f"><div id="rows"></div>
-      <div class="btns" style="margin-top:6px"><button class="alt" type="button" id="add">Add a person</button></div>
-      <p class="err" id="err" role="alert"></p>
-      <div class="btns"><button class="main" type="submit">Draw names</button></div></form>`;
-  const rows = $('#rows');
-  const paint = () => {
-    rows.innerHTML = names.map((n, i) => `<div class="row"><span>${i + 1}</span>
-      <input data-i="${i}" aria-label="Person ${i + 1}" value="${esc(n)}" placeholder="Name">
-      ${names.length > 3 ? `<button type="button" class="x" data-x="${i}" aria-label="Remove person ${i + 1}">×</button>` : ''}</div>`).join('');
-  };
-  paint();
-  rows.addEventListener('input', e => { if (e.target.dataset.i) names[+e.target.dataset.i] = e.target.value; });
-  rows.addEventListener('click', e => { const x = e.target.dataset.x; if (x !== undefined){ names.splice(+x, 1); paint(); } });
-  $('#add').addEventListener('click', () => { names.push(''); paint(); rows.querySelector(`[data-i="${names.length - 1}"]`).focus(); });
-  $('#f').addEventListener('submit', e => {
-    e.preventDefault();
-    const list = names.map(n => n.trim()).filter(Boolean);
-    const lower = list.map(plain);
-    if (list.length < 3) return $('#err').textContent = 'You need at least 3 people.';
-    if (new Set(lower).size !== list.length) return $('#err').textContent = 'Two people have the same name. Add an initial so they differ.';
-    const bad = list.find(n => !okName(n));
-    if (bad) return $('#err').textContent = `Use only letters, spaces, hyphens and apostrophes in names ("${bad}" has something else).`;
-    if (list.some(n => plain(n).length > 20)) return $('#err').textContent = 'Keep each name to 20 letters or fewer. A first name or nickname is perfect.';
-    const result = { people: draw(list), at: new Date().toLocaleString() };
-    store.set(result);
-    const btn = e.submitter || $('#f button[type=submit]');
-    btn.disabled = true; btn.innerHTML = 'Shuffling names <span class="drawing">✱</span>';
-    snd.roll(1.3);
-    setTimeout(() => { showCodes(result); snd.jingle(); confetti(120); }, reduced ? 0 : 1300);
-  });
-}
-
-function message(p){
-  return `🎅 Secret Santa time, ${p.giver}! Tap your private link to unwrap who you're buying for:\n${PAGE}#${p.code}\n\n` +
-    `If the link doesn't fill in your code, open the page, tap "I have a code" and enter: ${p.code}\nShhh, this one's just for you. Don't share it!`;
-}
-
-function showCodes(r){
-  card.innerHTML = `
-    <h2>Names drawn</h2>
-    <p class="sub">Drawn ${esc(r.at)}. Send each person <b>their own</b> message privately. Each one has a tap-to-open link, and the codes hide the names, so you can copy them without peeking.</p>
-    <div id="list">${r.people.map((p, i) => `<div class="person"><div><b>${esc(p.giver)}</b><code>${esc(p.code)}</code></div>
-      <button class="main" data-c="${i}">Copy ${esc(p.giver)}'s message</button></div>`).join('')}</div>
-    <p class="err" id="err" role="status"></p>
-    <div class="btns"><button class="alt" id="redo">Start over</button></div>`;
-  $('#list').addEventListener('click', async e => {
-    const i = e.target.dataset.c; if (i === undefined) return;
-    const p = r.people[+i];
-    try { await navigator.clipboard.writeText(message(p)); e.target.textContent = 'Copied ✓'; }
-    catch { $('#err').textContent = `Couldn't copy automatically. Send ${p.giver} this code: ${p.code}`; }
-  });
-  $('#redo').addEventListener('click', () => {
-    card.querySelector('.btns').innerHTML = `<p class="err" style="width:100%">A new draw makes new codes. Any codes already sent will no longer match the new draw. Only do this if you haven't sent any yet.</p>
-      <button class="main" id="yes">Yes, draw again</button><button class="alt" id="no">Keep this draw</button>`;
-    $('#yes').addEventListener('click', () => { store.clear(); showOrganizer(); });
-    $('#no').addEventListener('click', () => showCodes(r));
-  });
-}
-
-$('#tOpen').addEventListener('click', () => setTab(false));
-$('#tOrg').addEventListener('click', () => setTab(true));
 const h = decodeURIComponent(location.hash.slice(1));
 showOpen(decode(h) ? h : '');
 swing();
-addEventListener('hashchange', () => { const x = decodeURIComponent(location.hash.slice(1)); if (decode(x)) { setTab(false); showOpen(x); } });
+addEventListener('hashchange', () => { const x = decodeURIComponent(location.hash.slice(1)); if (decode(x)) { swing(); showOpen(x); } });
+
 }
 </script>
 </body>
